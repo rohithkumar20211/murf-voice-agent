@@ -2,7 +2,6 @@
 Voice Agent Personas Configuration
 Defines different personalities for the voice agent
 """
-
 from typing import Dict, Any
 
 # ArcNova Persona - Tony Stark/Iron Man inspired

@@ -9,7 +9,6 @@ __pycache__/
 venv/
 ENV/
 env/
-
 # Env vars
 .env
 .env.local

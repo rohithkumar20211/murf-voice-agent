@@ -5,7 +5,6 @@ load_dotenv()
 
 # Fallback text used when any API fails
 FALLBACK_TEXT = "I'm having trouble connecting right now. Please try again."
-
 # API Keys
 ASSEMBLYAI_API_KEY = os.getenv("ASSEMBLYAI_API_KEY")
 MURF_API_KEY = os.getenv("MURF_API_KEY")

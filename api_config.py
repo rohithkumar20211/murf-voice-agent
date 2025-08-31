@@ -200,7 +200,6 @@ class APIConfigManager:
             except Exception as e:
                 logger.error(f"Failed to clear config file: {e}")
 
-# Global instance
 api_config = APIConfigManager()
 
 # Helper functions for backward compatibility
