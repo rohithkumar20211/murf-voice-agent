@@ -1064,3 +1064,36 @@ body {
   }
 }
 
+/* Murf Branding */
+.murf-branding {
+  position: absolute;
+  bottom: 1rem;
+  right: 1rem;
+  font-size: 0.85rem;
+}
+
+.murf-branding a {
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color 0.3s ease;
+}
+
+.murf-branding a:hover {
+  color: var(--arc-cyan);
+}
+/* API Key Popup */
+.api-key-popup {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--arc-orange);
+  color: var(--arc-darker);
+  padding: 1rem 1.5rem;
+  border-radius: 10px;
+  box-shadow: 0 0 20px rgba(255, 107, 53, 0.5);
+  z-index: 2000;
+  font-weight: 600;
+  text-align: center;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}

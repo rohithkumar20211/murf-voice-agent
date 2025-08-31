@@ -71,4 +71,3 @@ def tts_get_voices():
     except Exception as e:
         logger.warning(f"Get voices error: {e}")
         return []
-

@@ -45,9 +45,6 @@ async def get_home(request: Request):
     return templates.TemplateResponse("index.html", {"request": request})
 
 
-
-
-
 @app.post("/generate-tts", response_model=TTSResponse)
 async def generate_tts(request: TTSRequest):
     try:

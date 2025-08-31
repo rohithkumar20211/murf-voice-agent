@@ -214,4 +214,3 @@ You have access to real-time data from various sources. Respond in character but
     except Exception as e:
         logger.error(f"LLM streaming error: {e}")
         yield None
-

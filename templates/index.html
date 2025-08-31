@@ -11,7 +11,6 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
 </head>
 <body>
-  <!-- Arc Reactor Background Animation -->
   <div class="arc-reactor-bg">
     <div class="reactor-core">
       <div class="core-inner"></div>
@@ -22,10 +21,8 @@
     <div class="particle-field" id="particleField"></div>
   </div>
 
-  <!-- Main Interface Container -->
   <div class="nova-container">
     
-    <!-- Header with Arc Nova Branding -->
     <div class="nova-header">
       <div class="arc-logo">
         <div class="arc-circle">
@@ -46,7 +43,6 @@
     </div>
 
 
-    <!-- Main Control Panel -->
     <div class="control-panel">
       <div class="panel-header">
         <div class="panel-title">
@@ -59,7 +55,6 @@
         </div>
       </div>
 
-      <!-- Arc Reactor Style Mic Button -->
       <div class="arc-control-center">
         <div class="arc-button-container">
           <button id="recordToggle" class="arc-record-btn" type="button" onclick="toggleRecording()" aria-pressed="false" aria-label="Record or stop" disabled>
@@ -75,14 +70,12 @@
           <div class="arc-label" id="recordLabel">TAP TO SPEAK</div>
         </div>
 
-        <!-- Voice Visualizer -->
         <div class="voice-visualizer" id="voiceVisualizer">
           <canvas id="waveform" width="400" height="100"></canvas>
         </div>
       </div>
 
 
-      <!-- Status Display -->
       <div class="status-display">
         <div id="uploadStatus" class="nova-status"></div>
         <div id="typingIndicator" class="ai-processing" style="display:none" aria-live="polite" aria-label="AI is processing">
@@ -93,11 +86,9 @@
         </div>
       </div>
 
-      <!-- Hidden audio element for AI replies (autoplays) -->
       <audio id="replyAudio" preload="auto" style="display:none;"></audio>
     </div>
 
-    <!-- Holographic Chat Display -->
     <div id="chatBubble" class="holo-display" style="display:none;">
       <div class="holo-frame">
         <div class="holo-content">
@@ -122,7 +113,6 @@
       </div>
     </div>
 
-    <!-- History Terminal -->
     <div id="chatHistoryCard" class="terminal-window">
       <div class="terminal-header">
         <div class="terminal-title">
@@ -144,7 +134,6 @@
       <div id="historyList" class="terminal-body"></div>
     </div>
 
-    <!-- API Configuration Sidebar (hidden by default) -->
     <div id="configSidebar" class="config-sidebar">
       <h2>API Configuration</h2>
       <form id="apiConfigForm">
@@ -165,6 +154,9 @@
     <button id="configToggleBtn" class="config-toggle-btn" title="Configure API Keys">
       <i class="fas fa-cog"></i>
     </button>
+    <div class="murf-branding">
+      <a href="https://murf.ai/api/docs/introduction/overview" target="_blank" rel="noopener noreferrer">Powered by Murf</a>
+    </div>
   </div>
 
 
@@ -434,7 +426,9 @@
 
           // Prepare WebSocket before audio graph so we can stream PCM16
           const sessionId = getOrCreateSessionId();
-          ws = new WebSocket(`wss://${window.location.host}/ws/audio?session=${sessionId}`);
+          const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+          ws = new WebSocket(`${protocol}://${window.location.host}/ws/audio?session=${sessionId}`);
+
           ws.binaryType = 'arraybuffer';
 
           // Display transcripts sent back from server with turn detection
@@ -849,6 +843,12 @@
       getOrCreateSessionId();
       refreshHistory();
       
+      const recordBtn = document.getElementById('recordToggle');
+      if (recordBtn.disabled) {
+          const popup = document.getElementById('apiKeyPopup');
+          popup.style.display = 'block';
+      }
+      
       // Initialize waveform canvas
       const canvas = document.getElementById('waveform');
       if (canvas) {
@@ -899,6 +899,10 @@ apiConfigForm.onsubmit = async (e) => {
     if (res.ok && data.success) {
       configStatus.textContent = "✅ Configuration saved successfully!";
       recordToggle.disabled = false; // Enable the microphone button
+      const popup = document.getElementById('apiKeyPopup');
+      if (popup) {
+          popup.style.display = 'none';
+      }
       // Optional: close sidebar after saving
       // configSidebar.classList.remove('active');
     } else {
@@ -913,7 +917,6 @@ apiConfigForm.onsubmit = async (e) => {
 //...
 </script>
 
-<!-- Add this popup HTML near the end of your body -->
 <div id="apiKeyPopup" class="api-key-popup" style="display:none;">
   <span>Please fill in all API keys first.<br>
   Click the <i class="fas fa-cog"></i> settings icon in the top right corner.</span>
