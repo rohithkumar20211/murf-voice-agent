@@ -1,9 +1,17 @@
 import asyncio
 import json
-from typing import Optional, Dict, Any
+from typing import Any, Dict, List, Optional
 
 from utils.logger import logger
+from utils.text import build_prompt_from_history
 from personas import is_greeting, get_persona_greeting, get_persona_system_prompt
+
+SKILLS_PROMPT = """
+
+You can also fetch news headlines and weather information for the user.
+For news: If they ask about news, current events, headlines, or what's happening in the world.
+For weather: If they ask about weather, temperature, forecast, air quality, or flight conditions.
+You have access to real-time data from various sources. Respond in character but be informative."""
 
 LLM_AVAILABLE = False
 _initialized = False
@@ -43,12 +51,24 @@ def reinitialize_llm():
 initialize_llm()
 
 
-async def llm_generate(model_name: str, prompt: str, handle_spotify: bool = True) -> Optional[str]:
+def _build_prompt(prompt: str, history: Optional[List[Dict[str, Any]]]) -> str:
+    """Combine the persona with the conversation, which ends with `prompt`."""
+    messages = history or [{"role": "user", "content": prompt}]
+    return build_prompt_from_history(messages, get_persona_system_prompt() + SKILLS_PROMPT)
+
+
+async def llm_generate(
+    model_name: str,
+    prompt: str,
+    handle_spotify: bool = True,
+    history: Optional[List[Dict[str, Any]]] = None,
+) -> Optional[str]:
+    """Reply to `prompt`. `history` is the conversation so far, including `prompt`."""
     if not LLM_AVAILABLE:
         return None
     
     # Check if the prompt is just a greeting (for simple query endpoint)
-    if is_greeting(prompt):
+    if is_greeting(prompt) and len(history or []) <= 1:
         return get_persona_greeting()
     
     # Check if it's a News command
@@ -87,18 +107,7 @@ async def llm_generate(model_name: str, prompt: str, handle_spotify: bool = True
     try:
         import google.generativeai as genai
         
-        # Enhanced system prompt to understand News and Weather commands
-        enhanced_persona = get_persona_system_prompt() + """
-        
-You can also fetch news headlines and weather information for the user. 
-For news: If they ask about news, current events, headlines, or what's happening in the world.
-For weather: If they ask about weather, temperature, forecast, air quality, or flight conditions.
-You have access to real-time data from various sources. Respond in character but be informative."""
-        
-        # If it's a simple prompt without system context, add the persona
-        if not prompt.startswith("System:"):
-            prompt = f"System: {enhanced_persona}\n\nUser: {prompt}\nAssistant:"
-        
+        prompt = _build_prompt(prompt, history)
         llm_model = genai.GenerativeModel(model_name)
         result = await asyncio.to_thread(llm_model.generate_content, prompt)
         return (getattr(result, "text", None) or "").strip()
@@ -107,17 +116,23 @@ You have access to real-time data from various sources. Respond in character but
         return None
 
 
-async def llm_generate_stream(model_name: str, prompt: str, handle_spotify: bool = True):
+async def llm_generate_stream(
+    model_name: str,
+    prompt: str,
+    handle_spotify: bool = True,
+    history: Optional[List[Dict[str, Any]]] = None,
+):
     """Generate LLM response with streaming support.
     
-    Yields text chunks as they arrive from the LLM API.
+    Yields text chunks as they arrive from the LLM API. `history` is the
+    conversation so far, including `prompt`.
     """
     if not LLM_AVAILABLE:
         yield None
         return
     
     # Check if the prompt is just a greeting
-    if is_greeting(prompt):
+    if is_greeting(prompt) and len(history or []) <= 1:
         # Stream the greeting in chunks for a more natural feel
         greeting = get_persona_greeting()
         words = greeting.split()
@@ -185,18 +200,7 @@ async def llm_generate_stream(model_name: str, prompt: str, handle_spotify: bool
     try:
         import google.generativeai as genai
         
-        # Enhanced system prompt to understand News and Weather commands
-        enhanced_persona = get_persona_system_prompt() + """
-        
-You can also fetch news headlines and weather information for the user. 
-For news: If they ask about news, current events, headlines, or what's happening in the world.
-For weather: If they ask about weather, temperature, forecast, air quality, or flight conditions.
-You have access to real-time data from various sources. Respond in character but be informative."""
-        
-        # If it's a simple prompt without system context, add the persona
-        if not prompt.startswith("System:"):
-            prompt = f"System: {enhanced_persona}\n\nUser: {prompt}\nAssistant:"
-        
+        prompt = _build_prompt(prompt, history)
         llm_model = genai.GenerativeModel(model_name)
         
         # Generate content with streaming enabled

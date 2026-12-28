@@ -51,10 +51,8 @@ def stt_transcribe_bytes(audio_bytes: bytes) -> Tuple[Optional[str], str]:
     if not STT_AVAILABLE or _transcriber is None:
         return None, "unavailable"
     try:
-        # Transcriber.transcribe is sync; run in a thread to avoid blocking
-        import asyncio
-        loop = asyncio.get_event_loop()
-        transcript = loop.run_until_complete(asyncio.to_thread(_transcriber.transcribe, audio_bytes)) if loop.is_running() else _transcriber.transcribe(audio_bytes)
+        # This call blocks, so async callers should use asyncio.to_thread
+        transcript = _transcriber.transcribe(audio_bytes)
         text = getattr(transcript, "text", None)
         status = getattr(transcript, "status", "unknown")
         return text, status
