@@ -147,6 +147,8 @@
         <input type="password" id="newsKey" name="newsKey" placeholder="Enter News API Key" autocomplete="off" />
         <label for="weatherKey">OpenWeather API Key</label>
         <input type="password" id="weatherKey" name="weatherKey" placeholder="Enter OpenWeather API Key" autocomplete="off" />
+        <label for="adminToken">Admin Token</label>
+        <input type="password" id="adminToken" name="adminToken" placeholder="Only needed on a deployed server" autocomplete="off" />
         <button type="submit" class="config-save-btn">Save Keys</button>
       </form>
       <div id="configStatus" class="config-status"></div>
@@ -890,7 +892,10 @@ apiConfigForm.onsubmit = async (e) => {
     // Call the correct endpoint: /config/save
     const res = await fetch('/config/save', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Token': document.getElementById('adminToken').value.trim()
+      },
       body: JSON.stringify({ api_keys: apiKeys })
     });
 
@@ -906,7 +911,7 @@ apiConfigForm.onsubmit = async (e) => {
       // Optional: close sidebar after saving
       // configSidebar.classList.remove('active');
     } else {
-      configStatus.textContent = "❌ Error: " + (data.error || data.message || "Could not save keys");
+      configStatus.textContent = "❌ Error: " + (data.detail || data.error || data.message || "Could not save keys");
       recordToggle.disabled = true;
     }
   } catch (err) {
@@ -914,7 +919,22 @@ apiConfigForm.onsubmit = async (e) => {
     recordToggle.disabled = true;
   }
 };
-//...
+
+// Enable the microphone if the server already has the keys it needs
+async function checkExistingConfig() {
+  try {
+    const res = await fetch('/config/status');
+    const { config } = await res.json();
+    const required = ['GEMINI_API_KEY', 'ASSEMBLYAI_API_KEY', 'MURF_API_KEY'];
+    if (required.every((name) => config[name].configured)) {
+      recordToggle.disabled = false;
+      document.getElementById('apiKeyPopup').style.display = 'none';
+    }
+  } catch (err) {
+    console.warn('Could not check API configuration', err);
+  }
+}
+window.addEventListener('DOMContentLoaded', checkExistingConfig);
 </script>
 
 <div id="apiKeyPopup" class="api-key-popup" style="display:none;">
