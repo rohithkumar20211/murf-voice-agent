@@ -8,8 +8,8 @@ from typing import Dict, Any, Optional, Tuple
 from utils.logger import logger
 
 # Import News service functions
+from services import news as news_service
 from services.news import (
-    NEWS_AVAILABLE,
     get_top_headlines,
     search_news,
     format_headlines_for_speech,
@@ -128,7 +128,7 @@ async def handle_news_command(command_type: str, params: Dict[str, Any] = None) 
     Execute news command based on type and parameters
     Returns a response dictionary with success status and message
     """
-    if not NEWS_AVAILABLE:
+    if not news_service.NEWS_AVAILABLE:
         return {
             "success": False,
             "message": "News service is not available. Please add your NewsAPI key to the .env file. You can get a free API key from newsapi.org",

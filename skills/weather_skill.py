@@ -8,8 +8,8 @@ from typing import Dict, Any, Optional, Tuple
 from utils.logger import logger
 
 # Import Weather service functions
+from services import weather as weather_service
 from services.weather import (
-    WEATHER_AVAILABLE,
     get_current_weather,
     get_weather_forecast,
     get_air_quality,
@@ -125,7 +125,7 @@ async def handle_weather_command(command_type: str, params: Dict[str, Any] = Non
     Execute weather command based on type and parameters
     Returns a response dictionary with success status and message
     """
-    if not WEATHER_AVAILABLE:
+    if not weather_service.WEATHER_AVAILABLE:
         return {
             "success": False,
             "message": "Weather service is not available. Add your OpenWeatherMap API key to the .env file. You can get a free API key from openweathermap.org",
