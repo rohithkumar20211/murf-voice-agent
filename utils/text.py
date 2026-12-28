@@ -1,5 +1,5 @@
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from personas import get_persona_system_prompt, is_greeting, get_persona_greeting
 
 
@@ -30,11 +30,13 @@ def chunk_text(text: str, limit: int = 3000) -> List[str]:
     return final
 
 
-def build_prompt_from_history(history: List[Dict[str, Any]]) -> str:
+def build_prompt_from_history(
+    history: List[Dict[str, Any]], system_prompt: Optional[str] = None
+) -> str:
     lines: List[str] = []
     
     # Use the ArcNova persona system prompt
-    system_preamble = get_persona_system_prompt()
+    system_preamble = system_prompt or get_persona_system_prompt()
     lines.append(f"System: {system_preamble}")
     
     # Check if this is the first message and it's a greeting
