@@ -33,9 +33,7 @@ desktop.ini
 *.log
 logs/
 
-# Testing (cleanup)
-test_*.py
-*_test.py
+# Testing
 .pytest_cache/
 
 # Uploads & Temp

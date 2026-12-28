@@ -8,6 +8,7 @@ import json
 from typing import Dict, Optional, Any
 from pathlib import Path
 from dotenv import load_dotenv
+from config import GEMINI_MODEL
 from utils.logger import logger
 
 # Load environment variables
@@ -135,7 +136,7 @@ class APIConfigManager:
         try:
             import google.generativeai as genai
             genai.configure(api_key=key)
-            model = genai.GenerativeModel('gemini-1.5-flash-8b')
+            model = genai.GenerativeModel(GEMINI_MODEL)
             # Try a simple generation
             response = model.generate_content("Hello")
             if response:

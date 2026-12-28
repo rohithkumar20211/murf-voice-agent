@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, WebSocket, WebSocketDisconnect, Body
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile, File, Form, WebSocket, WebSocketDisconnect, Body
 from websockets.exceptions import ConnectionClosedError, ConnectionClosedOK
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,12 +18,14 @@ from schemas import (
     TTSRequest,
     TTSResponse,
 )
-from services.stt import stt_transcribe_bytes, STT_AVAILABLE
-from services.tts import tts_generate, tts_get_voices, TTS_AVAILABLE
-from services.llm import llm_generate, LLM_AVAILABLE
-from utils.text import chunk_text, build_prompt_from_history
+from services import llm as llm_service, stt as stt_service, tts as tts_service
+from services.stt import stt_transcribe_bytes
+from services.tts import tts_generate, tts_get_voices
+from services.llm import llm_generate
+from utils.security import require_admin, save_audio_upload
+from utils.text import chunk_text
 from utils.logger import logger
-from config import FALLBACK_TEXT
+from config import FALLBACK_TEXT, GEMINI_MODEL
 from personas import get_persona_voice
 from api_config import api_config, get_api_key, save_api_keys, get_config_status
 
@@ -60,24 +62,21 @@ async def generate_tts(request: TTSRequest):
 
 @app.post("/upload-audio")
 async def upload_audio(file: UploadFile = File(...)):
-    file_location = UPLOAD_DIR / file.filename
-    content = await file.read()
-    with open(file_location, "wb") as f:
-        f.write(content)
+    size = await save_audio_upload(file, UPLOAD_DIR)
     return {
         "filename": file.filename,
         "content_type": file.content_type,
-        "size": len(content),
+        "size": size,
     }
 
 
 @app.post("/transcribe/file")
 async def transcribe_audio(file: UploadFile = File(...)):
     try:
-        if not STT_AVAILABLE:
+        if not stt_service.STT_AVAILABLE:
             return {"transcript": None, "status": "unavailable"}
         audio_bytes = await file.read()
-        transcript_text, status = stt_transcribe_bytes(audio_bytes)
+        transcript_text, status = await asyncio.to_thread(stt_transcribe_bytes, audio_bytes)
         return {"transcript": transcript_text, "status": status}
     except Exception:
         logger.exception("Transcription error")
@@ -87,7 +86,7 @@ async def transcribe_audio(file: UploadFile = File(...)):
 @app.get("/voices")
 async def get_voices():
     try:
-        if not TTS_AVAILABLE:
+        if not tts_service.TTS_AVAILABLE:
             return []
         return tts_get_voices()
     except Exception:
@@ -100,17 +99,17 @@ async def tts_echo(file: UploadFile = File(...)):
     """Echo Bot v2: Transcribe audio and generate new audio with Murf voice"""
     try:
         transcribed_text = None
-        if STT_AVAILABLE:
+        if stt_service.STT_AVAILABLE:
             try:
                 audio_bytes = await file.read()
-                transcript_text, status = stt_transcribe_bytes(audio_bytes)
+                transcript_text, status = await asyncio.to_thread(stt_transcribe_bytes, audio_bytes)
                 if status == "completed" and transcript_text:
                     transcribed_text = transcript_text.strip()
             except Exception:
                 logger.exception("Transcription error (echo)")
         if not transcribed_text:
             return {"transcript": None, "audio_url": "", "message": FALLBACK_TEXT}
-        if not TTS_AVAILABLE:
+        if not tts_service.TTS_AVAILABLE:
             return {"transcript": transcribed_text, "audio_url": "", "message": FALLBACK_TEXT}
         audio_url = tts_generate(text=transcribed_text, voice_id=get_persona_voice())
         if audio_url:
@@ -138,7 +137,7 @@ async def llm_query(
         content_type = request.headers.get("content-type", "").lower()
         transcript_text: Optional[str] = None
         effective_prompt: Optional[str] = None
-        model_name = model or "gemini-1.5-flash-8b"
+        model_name = model or GEMINI_MODEL
 
         if "application/json" in content_type:
             body = await request.json()
@@ -146,10 +145,10 @@ async def llm_query(
             model_name = payload.model or model_name
             effective_prompt = payload.prompt
         else:
-            if file is not None and STT_AVAILABLE:
+            if file is not None and stt_service.STT_AVAILABLE:
                 try:
                     audio_bytes = await file.read()
-                    text, status = stt_transcribe_bytes(audio_bytes)
+                    text, status = await asyncio.to_thread(stt_transcribe_bytes, audio_bytes)
                     if status == "completed" and text:
                         transcript_text = text.strip()
                         effective_prompt = transcript_text
@@ -166,7 +165,7 @@ async def llm_query(
                 effective_prompt = prompt.strip()
 
         llm_text = None
-        if LLM_AVAILABLE:
+        if llm_service.LLM_AVAILABLE:
             try:
                 llm_text = await llm_generate(model_name=model_name, prompt=effective_prompt)
             except Exception:
@@ -175,7 +174,7 @@ async def llm_query(
             llm_text = FALLBACK_TEXT
 
         audio_urls: List[str] = []
-        if TTS_AVAILABLE and llm_text != FALLBACK_TEXT:
+        if tts_service.TTS_AVAILABLE and llm_text != FALLBACK_TEXT:
             try:
                 for ch in chunk_text(llm_text, limit=3000):
                     url = tts_generate(text=ch, voice_id=voice_id or get_persona_voice())
@@ -199,7 +198,7 @@ async def llm_query(
         return LLMQueryAudioResponse(
             transcript_text=None,
             llm_text=FALLBACK_TEXT,
-            model=(model or "gemini-1.5-flash-8b"),
+            model=(model or GEMINI_MODEL),
             audio_urls=[],
         )
 
@@ -219,7 +218,7 @@ async def agent_chat(
 
         transcript_text: Optional[str] = None
         effective_user_text: Optional[str] = None
-        model_name = model or "gemini-1.5-flash-8b"
+        model_name = model or GEMINI_MODEL
 
         if "application/json" in content_type:
             body = await request.json()
@@ -227,10 +226,10 @@ async def agent_chat(
             model_name = payload.model or model_name
             effective_user_text = payload.prompt
         else:
-            if file is not None and STT_AVAILABLE:
+            if file is not None and stt_service.STT_AVAILABLE:
                 try:
                     audio_bytes = await file.read()
-                    text, status = stt_transcribe_bytes(audio_bytes)
+                    text, status = await asyncio.to_thread(stt_transcribe_bytes, audio_bytes)
                     if status == "completed" and text:
                         transcript_text = text.strip()
                         effective_user_text = transcript_text
@@ -251,11 +250,12 @@ async def agent_chat(
             history = history[-MAX_HISTORY_MESSAGES:]
         CHAT_HISTORY[session_id] = history
 
-        full_prompt = build_prompt_from_history(history)
         llm_text = None
-        if LLM_AVAILABLE:
+        if llm_service.LLM_AVAILABLE:
             try:
-                llm_text = await llm_generate(model_name=model_name, prompt=full_prompt)
+                llm_text = await llm_generate(
+                    model_name=model_name, prompt=effective_user_text, history=history
+                )
             except Exception:
                 logger.exception("LLM error (agent_chat)")
         if not llm_text:
@@ -267,7 +267,7 @@ async def agent_chat(
         CHAT_HISTORY[session_id] = history
 
         audio_urls: List[str] = []
-        if TTS_AVAILABLE and llm_text != FALLBACK_TEXT:
+        if tts_service.TTS_AVAILABLE and llm_text != FALLBACK_TEXT:
             try:
                 for ch in chunk_text(llm_text, limit=3000):
                     url = tts_generate(text=ch, voice_id=voice_id or get_persona_voice())
@@ -291,7 +291,7 @@ async def agent_chat(
         return LLMQueryAudioResponse(
             transcript_text=None,
             llm_text=FALLBACK_TEXT,
-            model=(model or "gemini-1.5-flash-8b"),
+            model=(model or GEMINI_MODEL),
             audio_urls=[],
         )
 
@@ -539,20 +539,34 @@ async def weather_status():
 
 
 # API Configuration endpoints
+def _reload_services() -> None:
+    """Apply the current API keys to every service."""
+    from services import news, weather
+
+    llm_service.reinitialize_llm()
+    stt_service.reinitialize_stt()
+    tts_service.reinitialize_tts()
+    news.reinitialize_news()
+    weather.reinitialize_weather()
+
+
 @app.get("/config/status")
 async def get_api_config_status():
-    """Get current API configuration status"""
+    """Report which services have a key, without exposing any part of it"""
     try:
+        status = get_config_status()
+        for entry in status.values():
+            entry.pop("masked_value", None)
         return {
             "success": True,
-            "config": get_config_status()
+            "config": status
         }
     except Exception as e:
         logger.exception("Config status error")
         return {"success": False, "error": str(e)}
 
 
-@app.post("/config/save")
+@app.post("/config/save", dependencies=[Depends(require_admin)])
 async def save_api_config(request: Request):
     """Save user-provided API keys"""
     try:
@@ -563,15 +577,7 @@ async def save_api_config(request: Request):
         success = save_api_keys(api_keys)
         
         if success:
-            # Reload services with new keys
-            from services import llm, stt, tts, news, weather
-            
-            # Reinitialize services with new keys
-            llm.reinitialize_llm()
-            stt.reinitialize_stt()
-            tts.reinitialize_tts()
-            news.reinitialize_news()
-            weather.reinitialize_weather()
+            _reload_services()
             
             return {
                 "success": True,
@@ -588,7 +594,7 @@ async def save_api_config(request: Request):
         return {"success": False, "error": str(e)}
 
 
-@app.post("/config/validate")
+@app.post("/config/validate", dependencies=[Depends(require_admin)])
 async def validate_api_key(request: Request):
     """Validate a single API key"""
     try:
@@ -612,11 +618,12 @@ async def validate_api_key(request: Request):
         return {"success": False, "error": str(e)}
 
 
-@app.delete("/config/clear")
+@app.delete("/config/clear", dependencies=[Depends(require_admin)])
 async def clear_api_config():
     """Clear all user-provided API keys"""
     try:
         api_config.clear_user_config()
+        _reload_services()
         return {
             "success": True,
             "message": "User configuration cleared"
@@ -745,7 +752,7 @@ async def websocket_audio(ws: WebSocket):
     
     async def process_llm_response(transcript: str, websocket: WebSocket, socket_open: bool, session_id: str = None):
         """Process the final transcript with LLM and stream the response with Murf TTS"""
-        if not LLM_AVAILABLE:
+        if not llm_service.LLM_AVAILABLE:
             return
         
         try:
@@ -779,7 +786,7 @@ async def websocket_audio(ws: WebSocket):
             
             # Accumulate the full response for console logging
             accumulated_response = ""
-            model_name = "gemini-1.5-flash-8b"  # Default model
+            model_name = GEMINI_MODEL  # Default model
             voice_id = get_persona_voice()  # Use persona's voice
             
             # Initialize Murf WebSocket client
@@ -793,7 +800,9 @@ async def websocket_audio(ws: WebSocket):
             text_chunks_for_tts = []
             
             
-            async for chunk in llm_generate_stream(model_name, transcript):
+            async for chunk in llm_generate_stream(
+                model_name, transcript, history=CHAT_HISTORY.get(session_id)
+            ):
                 if chunk is None:
                     break
                 
@@ -880,7 +889,7 @@ async def websocket_audio(ws: WebSocket):
                         await murf_client.close()
             
             # Fallback: Use HTTP-based TTS if WebSocket not available
-            elif TTS_AVAILABLE and accumulated_response and accumulated_response != FALLBACK_TEXT:
+            elif tts_service.TTS_AVAILABLE and accumulated_response and accumulated_response != FALLBACK_TEXT:
                 try:
                     print("\n📢 Using HTTP-based TTS fallback...")
                     

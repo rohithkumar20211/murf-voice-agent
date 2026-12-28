@@ -49,6 +49,8 @@ Weather: Get the current weather, forecasts, and air quality for any city.
 │   └── index.html            # Frontend UI
 ├── static/
 │   └── style.css             # Styles for the UI
+├── utils/                    # Logging, text and security helpers
+├── tests/                    # Automated tests
 ├── personas.py               # Defines the AI's personality
 ├── config.py                 # Handles environment variables
 ├── api_config.py             # Manages API key configuration
@@ -62,7 +64,7 @@ Weather: Get the current weather, forecasts, and air quality for any city.
 2. The audio is streamed to the backend via a WebSocket.
 3. The backend forwards the audio to AssemblyAI for real-time transcription.
 4. Once a complete phrase is transcribed, it's sent to the Google Gemini LLM, along with the chat history, for a response.
-5. The LLM's response is streamed back to the browser and simultaneously sent to the Murf TTS API to generate audio.
+5. The LLM's response is streamed back to the browser. Once it's complete, it's sent to the Murf TTS API to generate audio.
 6. The frontend plays the TTS audio and displays the conversation in the chat history.
 
 
@@ -88,17 +90,13 @@ python -m venv .venv
 
 2) Install dependencies
 ```
-pip install fastapi uvicorn[standard] python-dotenv jinja2 assemblyai murf google-generativeai
-
-or
-
 pip install -r requirements.txt
 ```
 
-3) Configure API Keys:
-```
-You can either create a .env file in the project root with your API keys (see the "Configuration" section below) or configure them through the web interface after starting the application.
-```
+3) Configure API keys
+
+Copy `.env.example` to `.env` and fill in your keys, or enter them in the settings panel after starting the app. Never commit `.env` or `user_config.json`.
+
 4) Start the API server
 ```
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
@@ -110,6 +108,23 @@ uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 - Click the microphone button to start talking, and click it again to stop and send your message.
 
 Note: On first use, your browser will ask for microphone permission.
+
+## 🔒 Security
+
+- The routes that save, validate or clear API keys only accept requests from the machine running the app. To use them on a deployed server, set `ADMIN_TOKEN` there and enter the same token in the settings panel.
+- `/config/status` reports which services have a key, but never any part of the key.
+- Uploads must be audio files of 10 MB or less, and are saved under generated names.
+
+The chat routes have no login or rate limit, so add both before sharing a public deployment that uses your own API keys.
+
+## 🧪 Tests
+
+```
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The tests use fake services, so they need no API keys.
 
 
 ## API reference (summary)

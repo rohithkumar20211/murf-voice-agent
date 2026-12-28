@@ -9,6 +9,7 @@ FALLBACK_TEXT = "I'm having trouble connecting right now. Please try again."
 ASSEMBLYAI_API_KEY = os.getenv("ASSEMBLYAI_API_KEY")
 MURF_API_KEY = os.getenv("MURF_API_KEY")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 
 # NewsAPI Configuration
 NEWS_API_KEY = os.getenv("NEWS_API_KEY")
